@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Table Menu – QR ordering demo</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#EEF1EC;--card:#fff;--ink:#1B2A22;--mute:#5E6B63;--line:#D5DCD3;--acc:#E8590C;--acc-ink:#fff;--green:#0F5C4D}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121A16;--card:#1B2620;--ink:#EAF0EB;--mute:#9AA89F;--line:#2E3B33;--acc:#FF7A33;--acc-ink:#1B1008;--green:#4CC9AE}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:16px;line-height:1.4}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 110px}
+.top{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:18px}
+.top button{flex:1;border:0;background:none;color:var(--mute);font:600 15px inherit;font-family:inherit;padding:9px;border-radius:999px;cursor:pointer}
+.top button.on{background:var(--ink);color:var(--bg)}
+h1{font-size:30px;font-weight:800;margin:4px 0 2px;letter-spacing:-.02em}
+h2{font-size:20px;margin:18px 0 8px}
+p.sub{color:var(--mute);margin:0 0 14px}
+select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font:600 14px inherit;font-family:inherit;cursor:pointer}
+.chip.on{background:var(--green);border-color:var(--green);color:var(--bg)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.item b{font-size:17px}.item span{color:var(--mute)}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button,.btn{border:0;border-radius:10px;font:700 15px inherit;font-family:inherit;cursor:pointer}
+.qty button{width:34px;height:34px;background:var(--ink);color:var(--bg)}
+.btn{background:var(--acc);color:var(--acc-ink);padding:11px 16px}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg)}
+.bar div{max-width:640px;margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tag{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--line)}
+.tag.New{background:var(--acc);color:var(--acc-ink)}.tag.Preparing{background:#F2C14E;color:#2b2000}.tag.Served{background:var(--green);color:var(--bg)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form input:first-child,.form button{grid-column:1/-1}
+.qrs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.qrs .card{text-align:center}.qrs .q{display:inline-block;background:#fff;padding:8px;border-radius:8px}
+.empty{color:var(--mute);padding:24px 0;text-align:center}
+.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--green);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:700;z-index:9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><button id="tC">Customer view</button><button id="tA">Admin</button></div>
+  <div id="app"></div>
+</div>
+<script>
+var KEY='tableqr-demo-v1';
+var S={items:[
+ {id:1,name:'Chicken Karahi',cat:'Mains',price:180},{id:2,name:'Beef Biryani',cat:'Mains',price:150},
+ {id:3,name:'Seekh Kebab',cat:'Starters',price:120},{id:4,name:'Samosa (2 pcs)',cat:'Starters',price:120},
+ {id:5,name:'Butter Naan',cat:'Bread',price:60},{id:6,name:'Mint Lemonade',cat:'Drinks',price:200},{id:7,name:'Kheer',cat:'Dessert',price:250}],
+ orders:[],nid:8,oid:1};
+var PW='';
+function H(){return{'content-type':'application/json','x-admin':PW}}
+function load(cb){fetch('/api/state',{headers:H()}).then(function(r){return r.json()}).then(function(d){
+  if(PW&&!d.admin){cb&&cb(false);return}
+  S.items=d.items;S.nid=d.nid;if(d.admin)S.orders=d.orders;cb&&cb(true)}).catch(function(){cb&&cb(false)})}
+function save(){fetch('/api/items',{method:'PUT',headers:H(),body:JSON.stringify({items:S.items,nid:S.nid})})}
+function patch(id,d){fetch('/api/orders/'+id,{method:'PATCH',headers:H(),body:JSON.stringify(d)})}
+var mode='C',tab='orders',cat='All',table=1,cart={},pay='Cash';
+var app=document.getElementById('app');
+function $(h){var d=document.createElement('div');d.innerHTML=h;return d}
+function money(n){return '₹'+n.toLocaleString()}
+function toast(t){var d=$('<div class="toast">'+t+'</div>').firstChild;document.body.appendChild(d);setTimeout(function(){d.remove()},2200)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+function cats(){var c=['All'];S.items.forEach(function(i){if(c.indexOf(i.cat)<0)c.push(i.cat)});return c}
+function cartTotal(){var t=0,n=0;S.items.forEach(function(i){var q=cart[i.id]||0;t+=q*i.price;n+=q});return{t:t,n:n}}
+
+function viewC(){
+  var h='<h1>Our menu</h1><p class="sub">Table <select id="tb">';
+  for(var i=1;i<=8;i++)h+='<option'+(i==table?' selected':'')+'>'+i+'</option>';
+  h+='</select> &nbsp;Pick items and send your order to the kitchen.</p><div class="chips">';
+  cats().forEach(function(c){h+='<button class="chip'+(c==cat?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'});
+  h+='</div>';
+  S.items.filter(function(i){return cat=='All'||i.cat==cat}).forEach(function(i){
+    h+='<div class="item"><div><b>'+esc(i.name)+'</b><br><span>'+money(i.price)+'</span></div><div class="qty"><button data-m="'+i.id+'" aria-label="Remove one">−</button><b>'+(cart[i.id]||0)+'</b><button data-p="'+i.id+'" aria-label="Add one">+</button></div></div>'});
+  var c=cartTotal();
+  if(c.n){h+='<div class="bar"><div style="flex-wrap:wrap;gap:8px"><span>'+c.n+' items · <b>'+money(c.t)+'</b></span><select id="pm" aria-label="Payment method">';['Cash','Card','UPI (PhonePe/GPay)'].forEach(function(m){h+='<option'+(m==pay?' selected':'')+'>'+m+'</option>'});h+='</select><button class="btn" id="place">Place order</button></div></div>';}
+  app.innerHTML=h;
+  document.getElementById('tb').onchange=function(e){table=+e.target.value};
+  var pm=document.getElementById('pm');if(pm)pm.onchange=function(e){pay=e.target.value};
+  app.querySelectorAll('[data-c]').forEach(function(b){b.onclick=function(){cat=b.dataset.c;viewC()}});
+  app.querySelectorAll('[data-p]').forEach(function(b){b.onclick=function(){cart[b.dataset.p]=(cart[b.dataset.p]||0)+1;viewC()}});
+  app.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){var k=b.dataset.m;if(cart[k])cart[k]--;viewC()}});
+  var p=document.getElementById('place');
+  if(p)p.onclick=function(){
+    var lines=S.items.filter(function(i){return cart[i.id]}).map(function(i){return{name:i.name,q:cart[i.id],price:i.price}});
+    var pu=pay.indexOf('UPI')==0;
+    fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({table:table,lines:lines,pay:pay})})
+    .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){cart={};toast('Order sent to the kitchen');viewC();if(pu)showUPI(d.total,d.id)})
+    .catch(function(){toast('Could not send. Try again')})}
+}
+
+var UPI_ID='yourname@upi',UPI_NAME='My Restaurant';
+function showUPI(amt,id){
+  var link='upi://pay?pa='+encodeURIComponent(UPI_ID)+'&pn='+encodeURIComponent(UPI_NAME)+'&am='+amt+'&cu=INR&tn='+encodeURIComponent('Order #'+id);
+  var o=document.createElement('div');
+  o.style.cssText='position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  o.innerHTML='<div class="card" style="max-width:340px;width:100%;text-align:center;margin:0"><h2 style="margin-top:0">Pay '+money(amt)+'</h2><p class="sub">Order #'+id+'. Tap to open PhonePe, GPay or any UPI app, or scan this code from another phone.</p><div class="q" id="uq"></div><p><a class="btn" style="display:inline-block;text-decoration:none" href="'+link+'">Pay with UPI app</a></p><button class="btn alt" id="uc">Done, I have paid</button></div>';
+  document.body.appendChild(o);
+  if(window.QRCode){try{new QRCode(document.getElementById('uq'),{text:link,width:180,height:180})}catch(e){}}
+  document.getElementById('uc').onclick=function(){o.remove()};
+}
+function viewA(){
+  var h='<h1>Admin</h1><div class="chips">';
+  [['orders','Orders'],['items','Menu'],['qr','QR Codes']].forEach(function(t){h+='<button class="chip'+(tab==t[0]?' on':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>'});
+  h+='</div>';
+  if(tab=='orders'){
+    if(!S.orders.length)h+='<div class="empty">No orders yet. Place one from the Customer view.</div>';
+    S.orders.forEach(function(o){
+      h+='<div class="card"><div class="row"><b>#'+o.id+' · Table '+o.table+'</b><span class="tag '+o.status+'">'+o.status+'</span></div><div style="color:var(--mute);margin:6px 0">'+o.time+'</div>';
+      o.lines.forEach(function(l){h+='<div class="row"><span>'+l.q+' × '+esc(l.name)+'</span><span>'+money(l.q*l.price)+'</span></div>'});
+      h+='<div class="row" style="margin-top:8px"><span>Payment: '+esc(o.pay||'Cash')+'</span><span class="tag '+(o.paid?'Served':'')+'">'+(o.paid?'Paid':'Unpaid')+'</span>'+(o.paid?'':'<button class="btn alt" data-pd="'+o.id+'">Mark paid</button>')+'</div>';
+      h+='<div class="row" style="margin-top:10px"><b>'+money(o.total)+'</b>';
+      if(o.status=='New')h+='<button class="btn" data-s="'+o.id+'">Start preparing</button>';
+      else if(o.status=='Preparing')h+='<button class="btn" data-s="'+o.id+'">Mark served</button>';
+      h+='</div></div>'});
+  }
+  if(tab=='items'){
+    h+='<div class="card form"><input id="n" placeholder="Item name"><input id="c" placeholder="Category"><input id="p" type="number" min="0" placeholder="Price"><button class="btn" id="add">Add item</button></div>';
+    S.items.forEach(function(i){h+='<div class="item"><div><b>'+esc(i.name)+'</b><br><span>'+esc(i.cat)+' · '+money(i.price)+'</span></div><button class="btn alt" data-d="'+i.id+'">Delete</button></div>'});
+  }
+  if(tab=='qr'){
+    h+='<p class="sub">One QR code for the whole restaurant. Scanning opens the full menu with all items; customers pick their table when ordering.</p><div class="card" style="text-align:center"><div class="q" id="q1"></div><br><b>Scan to see the menu</b></div>';
+  }
+  app.innerHTML=h;
+  app.querySelectorAll('[data-t]').forEach(function(b){b.onclick=function(){tab=b.dataset.t;viewA()}});
+  app.querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){
+    var o=S.orders.filter(function(x){return x.id==b.dataset.s})[0];o.status=o.status=='New'?'Preparing':'Served';patch(o.id,{status:o.status});viewA()}});
+  app.querySelectorAll('[data-pd]').forEach(function(b){b.onclick=function(){S.orders.filter(function(x){return x.id==b.dataset.pd})[0].paid=true;patch(b.dataset.pd,{paid:true});viewA()}});
+  app.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){S.items=S.items.filter(function(x){return x.id!=b.dataset.d});save();viewA()}});
+  var a=document.getElementById('add');
+  if(a)a.onclick=function(){
+    var n=document.getElementById('n').value.trim(),c=document.getElementById('c').value.trim()||'Other',p=+document.getElementById('p').value;
+    if(!n||!p){toast('Enter a name and price');return}
+    S.items.push({id:S.nid++,name:n,cat:c,price:p});save();viewA()};
+  if(tab=='qr'&&window.QRCode){try{new QRCode(document.getElementById('q1'),{text:location.href.split('#')[0].split('?')[0],width:220,height:220})}catch(e){}}
+}
+
+function render(){
+  document.getElementById('tC').className=mode=='C'?'on':'';
+  document.getElementById('tA').className=mode=='A'?'on':'';
+  mode=='C'?viewC():viewA();
+}
+document.getElementById('tC').onclick=function(){mode='C';render()};
+document.getElementById('tA').onclick=function(){if(PW){mode='A';render();return}var p=prompt('Admin password');if(!p)return;PW=p;load(function(ok){if(!ok){PW='';alert('Wrong password');return}mode='A';render()})};
+var m=location.search.match(/table=(\d+)/);if(m)table=+m[1];
+load(function(){render()});
+setInterval(function(){if(mode=='A'&&tab=='orders')load(function(){viewA()})},6000);
+</script>
+</body>
+</html>
